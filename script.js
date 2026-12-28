@@ -34,6 +34,40 @@ function parseLocalDate(dateStr) {
     return new Date(year, month - 1, day);
 }
 
+// Helper notifikasi toast (konfirmasi simpan tanpa memblokir layar)
+function showToast(message) {
+    let toast = document.getElementById('otokas-toast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'otokas-toast';
+        toast.style.cssText = [
+            'position: fixed',
+            'bottom: 88px',
+            'left: 50%',
+            'transform: translateX(-50%)',
+            'background: #364C84',
+            'color: #FFFDF5',
+            'border: 1.5px solid #E7F1A8',
+            'padding: 10px 18px',
+            'border-radius: 9999px',
+            'font-size: 12px',
+            'font-weight: 700',
+            'box-shadow: 0 8px 20px rgba(54, 76, 132, 0.25)',
+            'z-index: 9999',
+            'pointer-events: none',
+            'transition: opacity 0.25s ease',
+            'white-space: nowrap'
+        ].join(';');
+        document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.style.opacity = '1';
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(() => {
+        toast.style.opacity = '0';
+    }, 2400);
+}
+
 // Default Data State & LocalStorage initialization
 const loadedTransactions = loadStorage('otokas_transactions', []);
 let transactions = Array.isArray(loadedTransactions) ? loadedTransactions : [];
@@ -59,92 +93,138 @@ let lineChartInstance = null;
 // Pasang event delegation untuk tombol Edit/Hapus yang dirender dinamis
 function bindDelegatedEvents() {
     const transactionList = document.getElementById('transaction-list');
-    transactionList.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-action]');
-        if (!btn) return;
-        const id = Number(btn.dataset.id);
-        if (btn.dataset.action === 'edit-tx') {
-            openTransactionModal(btn.dataset.type, id);
-        } else if (btn.dataset.action === 'delete-tx') {
-            deleteTransaction(id);
-        }
-    });
+    if (transactionList) {
+        transactionList.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+            const id = Number(btn.dataset.id);
+            if (btn.dataset.action === 'edit-tx') {
+                openTransactionModal(btn.dataset.type, id);
+            } else if (btn.dataset.action === 'delete-tx') {
+                deleteTransaction(id);
+            }
+        });
+    }
 
     const budgetList = document.getElementById('budget-status-list');
-    budgetList.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-action]');
-        if (!btn) return;
-        const category = btn.dataset.category;
-        if (btn.dataset.action === 'edit-budget') {
-            editBudget(category);
-        } else if (btn.dataset.action === 'delete-budget') {
-            deleteBudget(category);
-        }
-    });
+    if (budgetList) {
+        budgetList.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+            const category = btn.dataset.category;
+            if (btn.dataset.action === 'edit-budget') {
+                editBudget(category);
+            } else if (btn.dataset.action === 'delete-budget') {
+                deleteBudget(category);
+            }
+        });
+    }
 }
 
 // Initialize App on Load
 window.onload = function() {
-    document.getElementById('tx-date').value = getLocalDateString();
+    const txDateEl = document.getElementById('tx-date');
+    if (txDateEl) txDateEl.value = getLocalDateString();
     bindDelegatedEvents();
-    populateCategoryDropdowns();
+    try {
+        populateCategoryDropdowns();
+    } catch (err) {
+        console.error('Gagal mengisi dropdown kategori:', err);
+    }
     updateAllUI();
 };
 
 // Switch Tabs SPA
 function switchTab(tabId) {
     ['dashboard', 'riwayat', 'anggaran'].forEach(t => {
-        document.getElementById(`page-${t}`).classList.add('hidden');
-        document.getElementById(`nav-${t}`).classList.remove('text-[#364C84]', 'font-bold');
-        document.getElementById(`nav-${t}`).classList.add('text-gray-400', 'font-semibold');
+        const page = document.getElementById(`page-${t}`);
+        const nav = document.getElementById(`nav-${t}`);
+        if (page) page.classList.add('hidden');
+        if (nav) {
+            nav.classList.remove('text-[#364C84]', 'font-bold');
+            nav.classList.add('text-gray-400', 'font-semibold');
+        }
     });
-    document.getElementById(`page-${tabId}`).classList.remove('hidden');
-    document.getElementById(`nav-${tabId}`).classList.remove('text-gray-400', 'font-semibold');
-    document.getElementById(`nav-${tabId}`).classList.add('text-[#364C84]', 'font-bold');
+    const activePage = document.getElementById(`page-${tabId}`);
+    const activeNav = document.getElementById(`nav-${tabId}`);
+    if (activePage) activePage.classList.remove('hidden');
+    if (activeNav) {
+        activeNav.classList.remove('text-gray-400', 'font-semibold');
+        activeNav.classList.add('text-[#364C84]', 'font-bold');
+    }
 
     if (tabId === 'dashboard') {
-        renderCategoryPieChart();
-        renderDailyExpenseLineChart();
+        try { renderCategoryPieChart(); } catch (err) { console.error(err); }
+        try { renderDailyExpenseLineChart(); } catch (err) { console.error(err); }
     } else if (tabId === 'anggaran') {
-        renderBudgetStatus();
+        try { renderBudgetStatus(); } catch (err) { console.error(err); }
     }
 }
 
 // Modal Controls
 function openTransactionModal(type, id = null) {
     const form = document.getElementById('transaction-form');
-    form.reset();
-    document.getElementById('custom-category-wrapper').classList.add('hidden');
-    document.getElementById('tx-custom-category').required = false;
-    populateCategoryDropdowns();
+    if (form) form.reset();
 
-    document.getElementById('tx-type').value = type;
+    const wrapper = document.getElementById('custom-category-wrapper');
+    if (wrapper) wrapper.classList.add('hidden');
 
-    if (id !== null) {
-        const tx = transactions.find(t => t.id === id);
-        if (tx) {
-            document.getElementById('modal-title').innerText = `Edit ${type}`;
-            document.getElementById('tx-id').value = tx.id;
-            document.getElementById('tx-name').value = tx.name;
-            document.getElementById('tx-amount').value = tx.amount;
-            document.getElementById('tx-date').value = tx.date;
-            document.getElementById('tx-category').value = tx.category;
-            document.getElementById('tx-note').value = tx.note || '';
-        }
-    } else {
-        document.getElementById('modal-title').innerText = `Catat ${type}`;
-        document.getElementById('tx-id').value = '';
-        document.getElementById('tx-date').value = getLocalDateString();
+    const customInput = document.getElementById('tx-custom-category');
+    if (customInput) customInput.required = false;
+
+    try {
+        populateCategoryDropdowns();
+    } catch (err) {
+        console.error('Gagal memperbarui dropdown:', err);
     }
 
-    document.getElementById('transaction-modal').classList.remove('hidden');
+    const typeEl = document.getElementById('tx-type');
+    if (typeEl) typeEl.value = type;
+
+    const titleEl = document.getElementById('modal-title');
+    const idEl = document.getElementById('tx-id');
+    const nameEl = document.getElementById('tx-name');
+    const amountEl = document.getElementById('tx-amount');
+    const dateEl = document.getElementById('tx-date');
+    const catEl = document.getElementById('tx-category');
+    const noteEl = document.getElementById('tx-note');
+
+    if (id !== null) {
+        const tx = transactions.find(t => Number(t.id) === Number(id));
+        if (tx) {
+            if (titleEl) titleEl.innerText = `Edit ${type}`;
+            if (idEl) idEl.value = tx.id;
+            if (nameEl) nameEl.value = tx.name;
+            if (amountEl) amountEl.value = tx.amount;
+            if (dateEl) dateEl.value = tx.date;
+            if (catEl) catEl.value = tx.category;
+            if (noteEl) noteEl.value = tx.note || '';
+        }
+    } else {
+        if (titleEl) titleEl.innerText = `Catat ${type}`;
+        if (idEl) idEl.value = '';
+        if (dateEl) dateEl.value = getLocalDateString();
+    }
+
+    const modal = document.getElementById('transaction-modal');
+    if (modal) modal.classList.remove('hidden');
 }
 
 function closeTransactionModal() {
-    document.getElementById('transaction-modal').classList.add('hidden');
-    document.getElementById('transaction-form').reset();
-    document.getElementById('custom-category-wrapper').classList.add('hidden');
-    document.getElementById('tx-custom-category').required = false;
+    const modal = document.getElementById('transaction-modal');
+    if (modal) modal.classList.add('hidden');
+
+    const form = document.getElementById('transaction-form');
+    if (form) form.reset();
+
+    const idEl = document.getElementById('tx-id');
+    if (idEl) idEl.value = '';
+
+    const wrapper = document.getElementById('custom-category-wrapper');
+    if (wrapper) wrapper.classList.add('hidden');
+
+    const customInput = document.getElementById('tx-custom-category');
+    if (customInput) customInput.required = false;
 }
 
 // Populate Category Dropdowns across forms
@@ -157,40 +237,50 @@ function populateCategoryDropdowns() {
     const expenseCats = allCats.filter(c => c !== 'Gaji');
 
     const txSelect = document.getElementById('tx-category');
-    const currentTxSel = txSelect.value;
-    txSelect.innerHTML = allCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') +
-        `<option value="ADD_NEW">➕ Tambah Kategori Baru...</option>`;
-    if (currentTxSel && currentTxSel !== 'ADD_NEW' && allCats.includes(currentTxSel)) {
-        txSelect.value = currentTxSel;
+    if (txSelect) {
+        const currentTxSel = txSelect.value;
+        txSelect.innerHTML = allCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') +
+            `<option value="ADD_NEW">➕ Tambah Kategori Baru...</option>`;
+        if (currentTxSel && currentTxSel !== 'ADD_NEW' && allCats.includes(currentTxSel)) {
+            txSelect.value = currentTxSel;
+        }
     }
 
     const filterCat = document.getElementById('filter-category');
-    const currentFilter = filterCat.value;
-    filterCat.innerHTML = `<option value="">Semua Kategori</option>` +
-        allCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-    if (currentFilter && allCats.includes(currentFilter)) {
-        filterCat.value = currentFilter;
+    if (filterCat) {
+        const currentFilter = filterCat.value;
+        filterCat.innerHTML = `<option value="">Semua Kategori</option>` +
+            allCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (currentFilter && allCats.includes(currentFilter)) {
+            filterCat.value = currentFilter;
+        }
     }
 
     const budgetCat = document.getElementById('budget-category');
-    const currentBudgetCat = budgetCat.value;
-    budgetCat.innerHTML = expenseCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-    if (currentBudgetCat && expenseCats.includes(currentBudgetCat)) {
-        budgetCat.value = currentBudgetCat;
+    if (budgetCat) {
+        const currentBudgetCat = budgetCat.value;
+        budgetCat.innerHTML = expenseCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (currentBudgetCat && expenseCats.includes(currentBudgetCat)) {
+            budgetCat.value = currentBudgetCat;
+        }
     }
 
     const pdfCat = document.getElementById('pdf-category');
-    const currentPdfCat = pdfCat.value;
-    pdfCat.innerHTML = `<option value="">Semua Kategori</option>` +
-        allCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-    if (currentPdfCat && allCats.includes(currentPdfCat)) {
-        pdfCat.value = currentPdfCat;
+    if (pdfCat) {
+        const currentPdfCat = pdfCat.value;
+        pdfCat.innerHTML = `<option value="">Semua Kategori</option>` +
+            allCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (currentPdfCat && allCats.includes(currentPdfCat)) {
+            pdfCat.value = currentPdfCat;
+        }
     }
 }
 
 function checkCustomCategory(selectEl) {
     const wrapper = document.getElementById('custom-category-wrapper');
     const customInput = document.getElementById('tx-custom-category');
+    if (!wrapper || !customInput) return;
+
     if (selectEl.value === 'ADD_NEW') {
         wrapper.classList.remove('hidden');
         customInput.required = true;
@@ -203,14 +293,23 @@ function checkCustomCategory(selectEl) {
 
 // Handle Transaction Submit
 function handleTransactionSubmit(e) {
-    e.preventDefault();
-    const id = document.getElementById('tx-id').value;
-    const type = document.getElementById('tx-type').value;
-    const name = document.getElementById('tx-name').value.trim();
-    const amount = parseFloat(document.getElementById('tx-amount').value);
-    const date = document.getElementById('tx-date').value;
-    let category = document.getElementById('tx-category').value;
-    const note = document.getElementById('tx-note').value.trim();
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+
+    const idEl = document.getElementById('tx-id');
+    const typeEl = document.getElementById('tx-type');
+    const nameEl = document.getElementById('tx-name');
+    const amountEl = document.getElementById('tx-amount');
+    const dateEl = document.getElementById('tx-date');
+    const catEl = document.getElementById('tx-category');
+    const noteEl = document.getElementById('tx-note');
+
+    const id = idEl ? idEl.value : '';
+    const type = typeEl ? typeEl.value : 'Pengeluaran';
+    const name = nameEl ? nameEl.value.trim() : '';
+    const amount = amountEl ? parseFloat(amountEl.value) : NaN;
+    const date = dateEl ? dateEl.value : '';
+    let category = catEl ? catEl.value : '';
+    const note = noteEl ? noteEl.value.trim() : '';
 
     if (!name) {
         alert('Nama transaksi tidak boleh kosong.');
@@ -226,7 +325,8 @@ function handleTransactionSubmit(e) {
     }
 
     if (category === 'ADD_NEW') {
-        const customVal = document.getElementById('tx-custom-category').value.trim();
+        const customInput = document.getElementById('tx-custom-category');
+        const customVal = customInput ? customInput.value.trim() : '';
         if (!customVal) {
             alert('Nama kategori baru tidak boleh kosong.');
             return;
@@ -235,15 +335,24 @@ function handleTransactionSubmit(e) {
         if (matched) {
             category = matched;
         } else {
+            const prevCats = [...customCategories];
             customCategories.push(customVal);
-            localStorage.setItem('otokas_custom_categories', JSON.stringify(customCategories));
+            try {
+                localStorage.setItem('otokas_custom_categories', JSON.stringify(customCategories));
+            } catch (err) {
+                customCategories = prevCats;
+                console.error('Gagal menyimpan kategori baru:', err);
+                alert('Gagal menyimpan kategori baru ke browser.');
+                return;
+            }
             category = customVal;
         }
     }
 
+    const prevTransactions = [...transactions];
     if (id) {
-        const parsedId = parseInt(id, 10);
-        const index = transactions.findIndex(t => t.id === parsedId);
+        const parsedId = Number(id);
+        const index = transactions.findIndex(t => Number(t.id) === parsedId);
         if (index !== -1) {
             transactions[index] = { id: parsedId, name, amount, type, category, date, note };
         }
@@ -252,31 +361,64 @@ function handleTransactionSubmit(e) {
         transactions.unshift(newTx);
     }
 
-    saveAndRefresh();
+    if (!saveAndRefresh()) {
+        transactions = prevTransactions;
+        return;
+    }
+
     closeTransactionModal();
+    showToast(id ? 'Transaksi berhasil diperbarui!' : 'Transaksi berhasil disimpan!');
 }
 
 // Delete Transaction
 function deleteTransaction(id) {
     if (confirm('Apakah Anda yakin ingin menghapus transaksi ini?')) {
-        transactions = transactions.filter(t => t.id !== id);
-        saveAndRefresh();
+        const prevTransactions = [...transactions];
+        transactions = transactions.filter(t => Number(t.id) !== Number(id));
+        if (!saveAndRefresh()) {
+            transactions = prevTransactions;
+            return;
+        }
+        showToast('Transaksi berhasil dihapus.');
     }
 }
 
 // Save & Refresh All UI
 function saveAndRefresh() {
-    localStorage.setItem('otokas_transactions', JSON.stringify(transactions));
-    populateCategoryDropdowns();
+    try {
+        localStorage.setItem('otokas_transactions', JSON.stringify(transactions));
+    } catch (err) {
+        console.error('Gagal menyimpan transaksi ke localStorage:', err);
+        alert('Gagal menyimpan data ke browser (penyimpanan penuh atau diblokir).');
+        return false;
+    }
+
+    try {
+        populateCategoryDropdowns();
+    } catch (err) {
+        console.error('Gagal memperbarui dropdown kategori:', err);
+    }
+
     updateAllUI();
+    return true;
 }
 
 function updateAllUI() {
-    updateDashboardSummary();
-    filterTransactions();
-    renderCategoryPieChart();
-    renderDailyExpenseLineChart();
-    renderBudgetStatus();
+    const tasks = [
+        ['updateDashboardSummary', updateDashboardSummary],
+        ['filterTransactions', filterTransactions],
+        ['renderCategoryPieChart', renderCategoryPieChart],
+        ['renderDailyExpenseLineChart', renderDailyExpenseLineChart],
+        ['renderBudgetStatus', renderBudgetStatus]
+    ];
+
+    tasks.forEach(([label, fn]) => {
+        try {
+            fn();
+        } catch (err) {
+            console.error(`Gagal menjalankan ${label}:`, err);
+        }
+    });
 }
 
 // Dashboard Calculation
@@ -292,47 +434,63 @@ function updateDashboardSummary() {
     const currentYear = now.getFullYear();
 
     transactions.forEach(t => {
+        if (!t) return;
+        const amt = Number(t.amount) || 0;
         if (t.type === 'Pemasukan') {
-            totalBalance += t.amount;
-            totalIncome += t.amount;
+            totalBalance += amt;
+            totalIncome += amt;
         } else {
-            totalBalance -= t.amount;
-            totalExpense += t.amount;
+            totalBalance -= amt;
+            totalExpense += amt;
         }
 
         const tDate = parseLocalDate(t.date);
         if (tDate.getMonth() === currentMonth && tDate.getFullYear() === currentYear) {
-            if (t.type === 'Pemasukan') monthIncome += t.amount;
-            else monthExpense += t.amount;
+            if (t.type === 'Pemasukan') monthIncome += amt;
+            else monthExpense += amt;
         }
     });
 
-    document.getElementById('dash-total-balance').innerText = formatRupiah(totalBalance);
-    document.getElementById('dash-month-income').innerText = formatRupiah(monthIncome);
-    document.getElementById('dash-month-expense').innerText = formatRupiah(monthExpense);
+    const balEl = document.getElementById('dash-total-balance');
+    const incEl = document.getElementById('dash-month-income');
+    const expEl = document.getElementById('dash-month-expense');
+    if (balEl) balEl.innerText = formatRupiah(totalBalance);
+    if (incEl) incEl.innerText = formatRupiah(monthIncome);
+    if (expEl) expEl.innerText = formatRupiah(monthExpense);
 
     const badge = document.getElementById('dash-status-badge');
-    if (totalBalance < 0) {
-        badge.innerText = 'Defisit';
-        badge.className = 'text-[10px] font-bold px-3 py-1 rounded-full shadow bg-rose-100 text-rose-700';
-    } else if (totalIncome > 0 && totalExpense >= (0.75 * totalIncome)) {
-        badge.innerText = 'Waspada: Saldo Menipis';
-        badge.className = 'text-[10px] font-bold px-3 py-1 rounded-full shadow bg-amber-100 text-amber-700';
-    } else {
-        badge.innerText = 'Aman';
-        badge.className = 'text-[10px] font-bold px-3 py-1 rounded-full shadow bg-[#E7F1A8] text-[#364C84]';
+    if (badge) {
+        if (totalBalance < 0) {
+            badge.innerText = 'Defisit';
+            badge.className = 'text-[10px] font-bold px-3 py-1 rounded-full shadow bg-rose-100 text-rose-700';
+        } else if (totalIncome > 0 && totalExpense >= (0.75 * totalIncome)) {
+            badge.innerText = 'Waspada: Saldo Menipis';
+            badge.className = 'text-[10px] font-bold px-3 py-1 rounded-full shadow bg-amber-100 text-amber-700';
+        } else {
+            badge.innerText = 'Aman';
+            badge.className = 'text-[10px] font-bold px-3 py-1 rounded-full shadow bg-[#E7F1A8] text-[#364C84]';
+        }
     }
 }
 
 // Ledger Filtering
 function filterTransactions() {
-    const keyword = document.getElementById('search-input').value.trim().toLowerCase();
-    const catFilter = document.getElementById('filter-category').value;
-    const dateRange = document.getElementById('filter-date-range').value;
+    const searchEl = document.getElementById('search-input');
+    const catEl = document.getElementById('filter-category');
+    const rangeEl = document.getElementById('filter-date-range');
+    const listEl = document.getElementById('transaction-list');
+    if (!listEl) return;
+
+    const keyword = searchEl ? searchEl.value.trim().toLowerCase() : '';
+    const catFilter = catEl ? catEl.value : '';
+    const dateRange = rangeEl ? rangeEl.value : 'all';
 
     const today = new Date();
     const filtered = transactions.filter(t => {
-        const matchKeyword = t.name.toLowerCase().includes(keyword) || (t.note && t.note.toLowerCase().includes(keyword));
+        if (!t) return false;
+        const safeName = String(t.name ?? '').toLowerCase();
+        const safeNote = String(t.note ?? '').toLowerCase();
+        const matchKeyword = safeName.includes(keyword) || safeNote.includes(keyword);
         const matchCat = catFilter === '' || t.category === catFilter;
 
         let matchDate = true;
@@ -347,9 +505,9 @@ function filterTransactions() {
         return matchKeyword && matchCat && matchDate;
     });
 
-    document.getElementById('transaction-count').innerText = `${filtered.length} item`;
+    const countEl = document.getElementById('transaction-count');
+    if (countEl) countEl.innerText = `${filtered.length} item`;
 
-    const listEl = document.getElementById('transaction-list');
     if (filtered.length === 0) {
         listEl.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center text-gray-400 text-sm border border-gray-100">Tidak ada riwayat transaksi ditemukan.</div>`;
         return;
@@ -369,7 +527,7 @@ function filterTransactions() {
             <div class="text-right flex items-center space-x-3">
                 <div>
                     <p class="font-bold text-sm ${t.type === 'Pemasukan' ? 'text-emerald-600' : 'text-rose-600'}">
-                        ${t.type === 'Pemasukan' ? '+' : '-'}${formatRupiah(t.amount)}
+                        ${t.type === 'Pemasukan' ? '+' : '-'}${formatRupiah(Number(t.amount) || 0)}
                     </p>
                 </div>
                 <div class="flex items-center space-x-1 bg-gray-50 p-1 rounded-xl border border-gray-100">
@@ -387,18 +545,28 @@ function filterTransactions() {
 
 // Charts Rendering
 function renderCategoryPieChart() {
-    const filterType = document.getElementById('chart-type-filter').value;
+    if (typeof Chart === 'undefined') {
+        console.warn('Chart.js belum dimuat.');
+        return;
+    }
+    const filterEl = document.getElementById('chart-type-filter');
+    const canvas = document.getElementById('categoryPieChart');
+    if (!filterEl || !canvas) return;
+
+    const filterType = filterEl.value;
     const categorySums = {};
 
-    transactions.filter(t => t.type === filterType).forEach(t => {
-        categorySums[t.category] = (categorySums[t.category] || 0) + t.amount;
+    transactions.filter(t => t && t.type === filterType).forEach(t => {
+        categorySums[t.category] = (categorySums[t.category] || 0) + (Number(t.amount) || 0);
     });
 
     const labels = Object.keys(categorySums);
     const data = Object.values(categorySums);
 
-    const ctx = document.getElementById('categoryPieChart').getContext('2d');
-    if (pieChartInstance) pieChartInstance.destroy();
+    const ctx = canvas.getContext('2d');
+    if (pieChartInstance) {
+        try { pieChartInstance.destroy(); } catch (err) {}
+    }
 
     if (labels.length === 0) {
         pieChartInstance = new Chart(ctx, {
@@ -435,6 +603,13 @@ function renderCategoryPieChart() {
 }
 
 function renderDailyExpenseLineChart() {
+    if (typeof Chart === 'undefined') {
+        console.warn('Chart.js belum dimuat.');
+        return;
+    }
+    const canvas = document.getElementById('dailyExpenseLineChart');
+    if (!canvas) return;
+
     const labels = [];
     const dataValues = [];
 
@@ -447,14 +622,16 @@ function renderDailyExpenseLineChart() {
         labels.push(dayName);
 
         const totalExp = transactions
-            .filter(t => t.type === 'Pengeluaran' && t.date === dateString)
-            .reduce((sum, t) => sum + t.amount, 0);
+            .filter(t => t && t.type === 'Pengeluaran' && t.date === dateString)
+            .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
 
         dataValues.push(totalExp);
     }
 
-    const ctx = document.getElementById('dailyExpenseLineChart').getContext('2d');
-    if (lineChartInstance) lineChartInstance.destroy();
+    const ctx = canvas.getContext('2d');
+    if (lineChartInstance) {
+        try { lineChartInstance.destroy(); } catch (err) {}
+    }
 
     lineChartInstance = new Chart(ctx, {
         type: 'line',
@@ -493,7 +670,7 @@ function renderDailyExpenseLineChart() {
 
 // Budget Management
 function handleBudgetSubmit(e) {
-    e.preventDefault();
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
     const category = document.getElementById('budget-category').value;
     const limit = parseFloat(document.getElementById('budget-limit').value);
 
@@ -502,8 +679,18 @@ function handleBudgetSubmit(e) {
         return;
     }
 
+    const prevLimit = budgets[category];
+    const hadKey = Object.prototype.hasOwnProperty.call(budgets, category);
     budgets[category] = limit;
-    localStorage.setItem('otokas_budgets', JSON.stringify(budgets));
+    try {
+        localStorage.setItem('otokas_budgets', JSON.stringify(budgets));
+    } catch (err) {
+        if (hadKey) budgets[category] = prevLimit;
+        else delete budgets[category];
+        console.error('Gagal menyimpan anggaran:', err);
+        alert('Gagal menyimpan anggaran ke browser.');
+        return;
+    }
     renderBudgetStatus();
     alert('Batas anggaran berhasil disimpan/diperbarui!');
     e.target.reset();
@@ -518,14 +705,24 @@ function editBudget(category) {
 
 function deleteBudget(category) {
     if (confirm(`Apakah Anda yakin ingin menghapus batas anggaran untuk kategori "${category}"?`)) {
+        const prevLimit = budgets[category];
         delete budgets[category];
-        localStorage.setItem('otokas_budgets', JSON.stringify(budgets));
+        try {
+            localStorage.setItem('otokas_budgets', JSON.stringify(budgets));
+        } catch (err) {
+            budgets[category] = prevLimit;
+            console.error('Gagal menghapus anggaran:', err);
+            alert('Gagal memperbarui anggaran di browser.');
+            return;
+        }
         renderBudgetStatus();
     }
 }
 
 function renderBudgetStatus() {
     const container = document.getElementById('budget-status-list');
+    if (!container) return;
+
     const cats = Object.keys(budgets);
 
     if (cats.length === 0) {
@@ -539,16 +736,16 @@ function renderBudgetStatus() {
 
     const spentPerCat = {};
     transactions.forEach(t => {
-        if (t.type === 'Pengeluaran') {
+        if (t && t.type === 'Pengeluaran') {
             const tDate = parseLocalDate(t.date);
             if (tDate.getMonth() === currentMonth && tDate.getFullYear() === currentYear) {
-                spentPerCat[t.category] = (spentPerCat[t.category] || 0) + t.amount;
+                spentPerCat[t.category] = (spentPerCat[t.category] || 0) + (Number(t.amount) || 0);
             }
         }
     });
 
     container.innerHTML = cats.map(cat => {
-        const limit = budgets[cat];
+        const limit = Number(budgets[cat]) || 0;
         const spent = spentPerCat[cat] || 0;
         const remaining = limit - spent;
         const rawPercent = limit > 0 ? (spent / limit) * 100 : 0;
@@ -614,17 +811,20 @@ function renderBudgetStatus() {
 
 // PDF Features
 function openPDFModal() {
-    document.getElementById('pdf-modal').classList.remove('hidden');
-    populateCategoryDropdowns();
+    const modal = document.getElementById('pdf-modal');
+    if (modal) modal.classList.remove('hidden');
+    try { populateCategoryDropdowns(); } catch (err) { console.error(err); }
 }
 
 function closePDFModal() {
-    document.getElementById('pdf-modal').classList.add('hidden');
-    document.getElementById('pdf-form').reset();
+    const modal = document.getElementById('pdf-modal');
+    if (modal) modal.classList.add('hidden');
+    const form = document.getElementById('pdf-form');
+    if (form) form.reset();
 }
 
 function handlePDFDownload(e) {
-    e.preventDefault();
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
     const catFilter = document.getElementById('pdf-category').value;
     const startDate = document.getElementById('pdf-start-date').value;
     const endDate = document.getElementById('pdf-end-date').value;
@@ -635,6 +835,7 @@ function handlePDFDownload(e) {
     }
 
     const dataToExport = transactions.filter(t => {
+        if (!t) return false;
         const matchCat = catFilter === '' || t.category === catFilter;
         let matchDate = true;
         if (startDate) matchDate = matchDate && (t.date >= startDate);
@@ -644,6 +845,11 @@ function handlePDFDownload(e) {
 
     if (dataToExport.length === 0) {
         alert('Tidak ada data transaksi yang sesuai dengan filter yang dipilih.');
+        return;
+    }
+
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert('Library PDF belum termuat. Periksa koneksi internet lalu coba lagi.');
         return;
     }
 
@@ -671,15 +877,16 @@ function handlePDFDownload(e) {
     let totalPengeluaran = 0;
 
     dataToExport.forEach(t => {
-        if (t.type === 'Pemasukan') totalPemasukan += t.amount;
-        else totalPengeluaran += t.amount;
+        const amt = Number(t.amount) || 0;
+        if (t.type === 'Pemasukan') totalPemasukan += amt;
+        else totalPengeluaran += amt;
 
         tableRows.push([
             t.date,
             t.name,
             t.category,
             t.type,
-            formatRupiah(t.amount),
+            formatRupiah(amt),
             t.note || '-'
         ]);
     });
