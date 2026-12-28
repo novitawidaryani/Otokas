@@ -39,7 +39,7 @@ Buatkan aplikasi web *Single Page Application* (SPA) **OtoKas** dengan fitur uta
 
 ---
 
-## Prompt v2 (Iterasi Debugging & Penguatan Kode)
+## Prompt v2 (Iterasi Debugging & Penguatan Kode)Prompt v2 (Iterasi Debugging & Penguatan Kode)
 
 ### Konteks
 Saat meninjau dan menguji hasil kode `script.js` dari Prompt v2, ditemukan beberapa bug dan celah keamanan pada tampilan status anggaran, pengolahan tanggal di zona waktu WIB, validasi input, dan penyisipan HTML mentah.
